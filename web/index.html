@@ -125,6 +125,7 @@
           <button onclick="openReceiveModal()" class="action-btn">📥 Receive</button>
           <button onclick="openKeyModal('export')" class="action-btn">🔑 Export Key</button>
           <button onclick="openKeyModal('import')" class="action-btn">➕ Import</button>
+          <button onclick="openExplorer()" class="action-btn">🔍 Explorer</button>
         </div>
       </div>
 
@@ -201,6 +202,11 @@
   </div>
   <script>
     let fullAddress = "";
+    let activeRpcUrl = "http://127.0.0.1:19947";
+
+    function openExplorer() {
+      window.open(activeRpcUrl, '_blank');
+    }
     let currentMnemonic = "";
 
     function showView(viewId) {
@@ -246,6 +252,7 @@
           const chainRes = await fetch('/api/chain_info');
           if (!chainRes.ok) throw new Error("Offline");
           const chainData = await chainRes.json();
+          activeRpcUrl = 'http://' + chainData.rpc;
           document.getElementById('balanceDisplay').innerText = Number(chainData.balance).toFixed(2);
           document.getElementById('nonceDisplay').innerText = `${chainData.nonce} • Block #${chainData.height} (${chainData.rpc})`;
         } catch (e) {
@@ -472,6 +479,7 @@
   </script>
 </body>
 </html>
+
 
 
 
