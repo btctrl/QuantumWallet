@@ -1,4 +1,4 @@
-#define _WIN32_WINNT 0x0A00
+﻿#define _WIN32_WINNT 0x0A00
 #include "httplib.h"
 #include <iostream>
 #include <vector>
@@ -565,15 +565,14 @@ int main() {
         double chainBal = chainBalStr.empty() ? 0.0 : std::stod(chainBalStr);
         uint64_t chainNonce = chainNonceStr.empty() ? cur.nonce : std::stoull(chainNonceStr);
 
-        if (amount > chainBal) {
+        if ((amount + 0.001) > chainBal) {
             res.status = 400;
-            res.set_content("{\"error\":\"Insufficient on-chain QXC balance.\"}", "application/json");
+            res.set_content("{\"error\":\"Insufficient balance (Amount + 0.001 QXC fee).\"}", "application/json");
             return;
         }
 
         std::time_t now = std::time(nullptr);
-        std::string rawTx = "FROM:" + cur.address + "|TO:" + to + "|AMT:" + amountStr +
-                            "|NONCE:" + std::to_string(chainNonce) + "|TS:" + std::to_string(now);
+        std::string rawTx = "FROM:" + cur.address + "|TO:" + to + "|AMT:" + amountStr + "|FEE:0.001|NONCE:" + std::to_string(chainNonce) + "|TS:" + std::to_string(now);
 
         OQS_SIG* sig = OQS_SIG_new(OQS_SIG_alg_ml_dsa_65);
         std::vector<uint8_t> signature(sig->length_signature);
@@ -686,3 +685,4 @@ int main() {
     OQS_destroy();
     return 0;
 }
+
