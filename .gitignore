@@ -10,3 +10,6 @@ keystore.dat
 
 # VS Code lokale Einstellungen
 .vscode/
+
+contacts.json
+account_names.json

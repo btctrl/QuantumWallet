@@ -300,6 +300,27 @@ bool keystoreExists() {
     return f.good();
 }
 
+const std::string CONTACTS_FILE = "contacts.json";
+const std::string ACC_NAMES_FILE = "account_names.json";
+
+std::string loadRawFile(const std::string& path, const std::string& fallback = "{}") {
+    std::ifstream in(path);
+    if (!in) return fallback;
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void saveRawFile(const std::string& path, const std::string& content) {
+    std::ofstream out(path, std::ios::trunc);
+    if (out) out << content;
+}
+
+void applySavedAccountNames() {
+    std::string raw = loadRawFile(ACC_NAMES_FILE, "{}");
+    for (auto& acc : wallet.accounts) {
+        std::string custom = getJsonValue(raw, acc.address);
+        if (!custom.empty()) acc.name = custom;
+    }
+}
 const std::string RPC_CONFIG_FILE = "rpc_config.json";
 
 void saveRpcConfigToDisk() {
@@ -364,6 +385,7 @@ void buildAccountsFromVault(const std::string& mnemonic, uint32_t hdCount, const
         acc.isImported = true;
         wallet.accounts.push_back(std::move(acc));
     }
+    applySavedAccountNames();
     wallet.activeAccount = 0;
 }
 
@@ -675,6 +697,57 @@ int main() {
     });
 
 
+        // === CONTACTS, ACCOUNT RENAME, SEED BACKUP & ON-CHAIN HISTORY ===
+    svr.Get("/api/contacts", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(loadRawFile(CONTACTS_FILE, "[]"), "application/json");
+    });
+
+    svr.Post("/api/contacts", [](const httplib::Request& req, httplib::Response& res) {
+        saveRawFile(CONTACTS_FILE, req.body);
+        res.set_content("{\"ok\":true}", "application/json");
+    });
+
+    svr.Post("/api/rename_account", [](const httplib::Request& req, httplib::Response& res) {
+        if (!wallet.isUnlocked || wallet.accounts.empty()) { res.status = 403; return; }
+        std::string newName = getJsonValue(req.body, "name");
+        if (newName.empty()) { res.status = 400; return; }
+        wallet.accounts[wallet.activeAccount].name = newName;
+
+        std::stringstream ss;
+        ss << "{";
+        for (size_t i = 0; i < wallet.accounts.size(); ++i) {
+            ss << "\"" << wallet.accounts[i].address << "\":\"" << escapeJson(wallet.accounts[i].name) << "\""
+               << (i + 1 < wallet.accounts.size() ? "," : "");
+        }
+        ss << "}";
+        saveRawFile(ACC_NAMES_FILE, ss.str());
+        res.set_content("{\"ok\":true}", "application/json");
+    });
+
+    svr.Post("/api/export_seed", [](const httplib::Request& req, httplib::Response& res) {
+        if (!wallet.isUnlocked) { res.status = 403; return; }
+        std::string pass = getJsonValue(req.body, "password");
+        if (pass != wallet.sessionPassword) {
+            res.status = 401;
+            res.set_content("{\"error\":\"Invalid password!\"}", "application/json");
+            return;
+        }
+        res.set_content("{\"ok\":true,\"mnemonic\":\"" + escapeJson(wallet.masterMnemonic) + "\"}", "application/json");
+    });
+
+    svr.Get("/api/onchain_history", [](const httplib::Request&, httplib::Response& res) {
+        if (!wallet.isUnlocked || wallet.accounts.empty()) { res.status = 403; return; }
+        httplib::Client rpcClient(wallet.rpcHost, wallet.rpcPort);
+        rpcClient.set_connection_timeout(3);
+        auto chainRes = rpcClient.Get("/p2p/chain");
+        if (!chainRes || chainRes->status != 200) {
+            res.status = 503;
+            res.set_content("{\"error\":\"Node offline\"}", "application/json");
+            return;
+        }
+        res.set_content(chainRes->body, "application/json");
+    });
+
     svr.Post("/api/lock", [](const httplib::Request&, httplib::Response& res) {
         for (auto& acc : wallet.accounts) {
             if (!acc.secretKey.empty()) OQS_MEM_cleanse(acc.secretKey.data(), acc.secretKey.size());
@@ -693,6 +766,7 @@ int main() {
     OQS_destroy();
     return 0;
 }
+
 
 
 

@@ -113,7 +113,7 @@
       <div class="balance-box">
         <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:10px;">
           <select id="accountSelect" onchange="switchAccount(this.value)" style="background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.15);color:#fff;padding:5px 10px;border-radius:10px;font-size:12px;font-weight:600;outline:none;cursor:pointer;"></select>
-          <button onclick="addAccount()" style="background:rgba(99,102,241,0.2);border:1px solid rgba(99,102,241,0.4);color:#c7d2fe;padding:5px 10px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;" title="Derive new account from seed">+ Account</button>
+          <button onclick="renameCurrentAccount()" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#e4e4e7;padding:5px 8px;border-radius:10px;font-size:12px;cursor:pointer;" title="Rename Account">✏️</button><button onclick="addAccount()" style="background:rgba(99,102,241,0.2);border:1px solid rgba(99,102,241,0.4);color:#c7d2fe;padding:5px 10px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;" title="Derive new account from seed">+ Account</button>
         </div>
         <button onclick="copyAddress()" class="addr-pill">
           <span id="shortAddr" style="font-size:11px;">Loading...</span>
@@ -125,7 +125,7 @@
           <button onclick="openReceiveModal()" class="action-btn">📥 Receive</button>
           <button onclick="openKeyModal('export')" class="action-btn">🔑 Export Key</button>
           <button onclick="openKeyModal('import')" class="action-btn">➕ Import</button>
-          <button onclick="openExplorer()" class="action-btn">🔍 Explorer</button>
+          <button onclick="openContactsModal()" class="action-btn">📇 Contacts</button><button onclick="openExplorer()" class="action-btn">🔍 Explorer</button>
         </div>
       </div>
 
@@ -135,10 +135,10 @@
         <input id="sendFromDisplay" type="text" readonly style="font-family:monospace;font-size:11px;color:#a5b4fc;background:rgba(99,102,241,0.08);border-color:rgba(99,102,241,0.25);cursor:default;">
         
         <div style="font-size:10px;color:#a1a1aa;margin-bottom:3px;">To (Recipient)</div>
-        <input id="sendTo" type="text" placeholder="Recipient QX... address" style="font-family:monospace;font-size:12px;">
+        <div class="row" style="margin-bottom:10px;"><input id="sendTo" type="text" placeholder="Recipient QX... address" style="font-family:monospace;font-size:11.5px;"><select id="contactQuickSelect" onchange="if(this.value) document.getElementById('sendTo').value=this.value;" style="width:115px;padding:10px 6px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.12);color:#c7d2fe;font-size:11px;outline:none;"><option value="">Contacts...</option></select></div>
         
         <div class="row">
-          <input id="sendAmount" type="number" step="0.1" placeholder="Amount (QXC)">
+          <input id="sendAmount" type="number" step="0.001" placeholder="Amount (QXC)"><button type="button" onclick="setMaxAmount()" style="padding:0 10px;border-radius:12px;border:1px solid rgba(99,102,241,0.4);background:rgba(99,102,241,0.18);color:#c7d2fe;font-weight:700;font-size:11px;cursor:pointer;">MAX</button>
           <button onclick="signTransaction()" class="btn-send">Sign & Send 🚀</button>
         </div>
         <div style="font-size:11px;color:#a1a1aa;margin-top:6px;display:flex;justify-content:space-between;"><span>Network Fee (to Miner):</span><span style="color:#a5b4fc;font-family:monospace;">0.001 QXC</span></div>
@@ -182,7 +182,28 @@
 
       <p id="keyModalError" class="error-text hidden" style="margin-top:8px;"></p>
       <button onclick="document.getElementById('keyModal').classList.add('hidden')" class="btn-secondary">Close</button>
+    </div>    <!-- MODAL: CONTACTS ADDRESS BOOK -->
+    <div id="contactsModal" class="modal-overlay hidden">
+      <h1 style="margin-bottom:4px;">Address Book</h1>
+      <p class="subtitle" style="margin-bottom:12px;">Save frequent QX addresses for quick transfers.</p>
+      <input id="contactNameInput" type="text" placeholder="Contact Name (e.g. kaeptnb)">
+      <input id="contactAddrInput" type="text" placeholder="QX... Address (42 chars)" style="font-family:monospace;font-size:11px;">
+      <button onclick="addContact()" class="btn-primary" style="margin-bottom:12px;">+ Save Contact</button>
+      <div id="contactsList" style="max-height:180px;overflow-y:auto;margin-bottom:10px;"></div>
+      <button onclick="document.getElementById('contactsModal').classList.add('hidden')" class="btn-secondary">Close</button>
     </div>
+
+    <!-- MODAL: VIEW 24-WORD SEED -->
+    <div id="viewSeedModal" class="modal-overlay hidden">
+      <h1 style="color:#fbbf24;margin-bottom:4px;">24-Word Recovery Seed</h1>
+      <p class="subtitle" style="margin-bottom:12px;">Enter your vault password to reveal your master seed phrase.</p>
+      <input id="seedRevealPass" type="password" placeholder="Vault Password">
+      <button onclick="revealMasterSeed()" class="btn-primary" style="margin-bottom:10px;">Reveal 24 Words</button>
+      <textarea id="revealedSeedBox" rows="4" readonly class="hidden" style="font-family:monospace;font-size:11px;"></textarea>
+      <p id="seedRevealErr" class="error-text hidden"></p>
+      <button onclick="document.getElementById('viewSeedModal').classList.add('hidden')" class="btn-secondary">Close</button>
+    </div>
+
         <!-- MODAL: RPC SERVER SETTINGS -->
     <div id="rpcModal" class="modal-overlay hidden">
       <h1 style="margin-bottom:4px;">RPC Network Node</h1>
@@ -196,12 +217,165 @@
         <button type="button" onclick="setRpcPreset('sphinx', 19947)" class="btn-secondary" style="margin-top:0;">sphinx:19947</button>
       </div>
       <button onclick="saveRpcConfig()" class="btn-primary">Save & Connect</button>
+      <button type="button" onclick="document.getElementById('rpcModal').classList.add('hidden');openViewSeedModal();" class="btn-secondary" style="border-color:rgba(251,191,36,0.4);color:#fbbf24;">🛡️ Backup 24-Word Seed</button>
       <button onclick="document.getElementById('rpcModal').classList.add('hidden')" class="btn-secondary">Close</button>
     </div>
 
   </div>
   <script>
     let fullAddress = "";
+    async function syncOnChainHistory(localSessionHistory) {
+      try {
+        const res = await fetch('/api/onchain_history');
+        if (!res.ok) { renderHistory(localSessionHistory); return; }
+        const chain = await res.json();
+        const events = [];
+        const confirmedHashes = new Set();
+
+        for (let i = chain.length - 1; i >= 1; i--) {
+          const b = chain[i];
+          if (b.transactions) {
+            for (const tx of b.transactions) {
+              confirmedHashes.add(tx.txHash);
+              if (tx.from === fullAddress) {
+                events.push({ type: 'out', amount: (tx.amountQuants / 1e8).toFixed(4), counterparty: tx.to, txHash: tx.txHash, block: b.height, status: 'Confirmed' });
+              }
+              if (tx.to === fullAddress) {
+                events.push({ type: 'in', amount: (tx.amountQuants / 1e8).toFixed(4), counterparty: tx.from, txHash: tx.txHash, block: b.height, status: 'Confirmed' });
+              }
+            }
+          }
+          if (b.minerAddress === fullAddress && b.rewardQuants > 0) {
+            events.push({ type: 'mine', amount: (b.rewardQuants / 1e8).toFixed(2), counterparty: `Block #${b.height} Reward`, txHash: b.hash, block: b.height, status: 'Mined' });
+          }
+        }
+
+        for (const ltx of (localSessionHistory || [])) {
+          if (ltx.txHash && !confirmedHashes.has(ltx.txHash)) {
+            events.unshift({ type: 'out', amount: ltx.amount, counterparty: ltx.to, txHash: ltx.txHash, block: null, status: 'Pending' });
+          }
+        }
+
+        const container = document.getElementById('txList');
+        if (events.length === 0) {
+          container.innerHTML = '<div style="color:#71717a;text-align:center;padding:20px 0;font-size:12px;">No on-chain activity for this account yet.</div>';
+          return;
+        }
+
+        container.innerHTML = events.slice(0, 30).map(ev => {
+          const color = ev.type === 'out' ? '#fb7185' : '#34d399';
+          const prefix = ev.type === 'out' ? '-' : '+';
+          const badgeColor = ev.status === 'Pending' ? '#fbbf24' : '#34d399';
+          const badgeText = ev.status === 'Pending' ? '⏳ Pending' : (ev.status === 'Mined' ? '⛏️ Mined' : `✓ Block #${ev.block}`);
+          const label = ev.type === 'out' ? `To: ${ev.counterparty}` : (ev.type === 'in' ? `From: ${ev.counterparty}` : ev.counterparty);
+
+          return `<div class="tx-item">
+            <div class="tx-header">
+              <span style="color:${color};">${prefix}${ev.amount} QXC</span>
+              <span style="font-size:10px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,0.06);color:${badgeColor};">${badgeText}</span>
+            </div>
+            <div class="tx-meta" style="white-space:normal;word-break:break-all;font-size:10.5px;color:#d4d4d8;">${label}</div>
+            <div class="tx-meta" style="color:#a5b4fc;font-size:10px;margin-top:3px;cursor:pointer;" onclick="navigator.clipboard.writeText('${ev.txHash}');this.innerText='✓ Hash copied!';" title="Click to copy Hash">Hash: ${ev.txHash.slice(0,22)}...${ev.txHash.slice(-12)} 📋</div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        renderHistory(localSessionHistory);
+      }
+    }
+    let currentLiveBalance = 0;
+    let savedContacts = [];
+
+    function setMaxAmount() {
+      const maxSend = Math.max(0, currentLiveBalance - 0.001);
+      document.getElementById('sendAmount').value = maxSend > 0 ? maxSend.toFixed(4) : "0";
+    }
+
+    async function renameCurrentAccount() {
+      const newName = prompt("Enter a new name for this account:");
+      if (!newName || !newName.trim()) return;
+      await fetch('/api/rename_account', { method: 'POST', body: JSON.stringify({ name: newName.trim() }) });
+      refreshStatus();
+    }
+
+    function openViewSeedModal() {
+      document.getElementById('seedRevealPass').value = "";
+      document.getElementById('revealedSeedBox').classList.add('hidden');
+      document.getElementById('seedRevealErr').classList.add('hidden');
+      document.getElementById('viewSeedModal').classList.remove('hidden');
+    }
+
+    async function revealMasterSeed() {
+      const pass = document.getElementById('seedRevealPass').value;
+      const err = document.getElementById('seedRevealErr');
+      const res = await fetch('/api/export_seed', { method: 'POST', body: JSON.stringify({ password: pass }) });
+      const data = await res.json();
+      if (!res.ok) { err.innerText = data.error; err.classList.remove('hidden'); }
+      else {
+        err.classList.add('hidden');
+        const box = document.getElementById('revealedSeedBox');
+        box.value = data.mnemonic;
+        box.classList.remove('hidden');
+      }
+    }
+
+    async function loadContacts(localAccounts = []) {
+      try {
+        const res = await fetch('/api/contacts');
+        savedContacts = await res.json();
+      } catch (e) { savedContacts = []; }
+
+      const sel = document.getElementById('contactQuickSelect');
+      if (sel) {
+        let opts = '<option value="">Contacts...</option>';
+        localAccounts.forEach(a => { opts += `<option value="${a.address}">[Own] ${a.name}</option>`; });
+        savedContacts.forEach(c => { opts += `<option value="${c.address}">${c.name}</option>`; });
+        sel.innerHTML = opts;
+      }
+      renderContactsList();
+    }
+
+    function openContactsModal() {
+      loadContacts();
+      document.getElementById('contactsModal').classList.remove('hidden');
+    }
+
+    function renderContactsList() {
+      const list = document.getElementById('contactsList');
+      if (!list) return;
+      if (savedContacts.length === 0) {
+        list.innerHTML = '<div style="color:#71717a;font-size:12px;text-align:center;padding:10px;">No external contacts saved yet.</div>';
+        return;
+      }
+      list.innerHTML = savedContacts.map((c, idx) => `
+        <div class="tx-item" style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="overflow:hidden;padding-right:8px;">
+            <div style="font-weight:600;color:#e4e4e7;">${c.name}</div>
+            <div style="font-family:monospace;font-size:10px;color:#a1a1aa;word-break:break-all;">${c.address}</div>
+          </div>
+          <button onclick="deleteContact(${idx})" style="background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.3);color:#fb7185;padding:4px 8px;border-radius:8px;font-size:11px;cursor:pointer;">✕</button>
+        </div>
+      `).join('');
+    }
+
+    async function addContact() {
+      const name = document.getElementById('contactNameInput').value.trim();
+      const address = document.getElementById('contactAddrInput').value.trim();
+      if (!name || !address.startsWith('QX') || address.length !== 42) {
+        alert("Please enter a valid name and 42-char QX address.");
+        return;
+      }
+      savedContacts.push({ name, address });
+      await fetch('/api/contacts', { method: 'POST', body: JSON.stringify(savedContacts) });
+      document.getElementById('contactNameInput').value = "";
+      document.getElementById('contactAddrInput').value = "";
+      loadContacts();
+    }
+
+    async function deleteContact(idx) {
+      savedContacts.splice(idx, 1);
+      await fetch('/api/contacts', { method: 'POST', body: JSON.stringify(savedContacts) });
+      loadContacts();
+    }
     let activeRpcUrl = "http://127.0.0.1:19947";
 
     function openExplorer() {
@@ -246,14 +420,14 @@
         document.getElementById('shortAddr').innerText = fullAddress;
         const activeAcc = data.accounts.find(a => a.index === data.activeIndex);
         const fromBox = document.getElementById('sendFromDisplay'); if (fromBox) { fromBox.style.fontSize = "10.5px"; fromBox.value = fullAddress; }
-        renderHistory(data.history);
+        loadContacts(data.accounts); syncOnChainHistory(data.history);
 
         try {
           const chainRes = await fetch('/api/chain_info');
           if (!chainRes.ok) throw new Error("Offline");
           const chainData = await chainRes.json();
           activeRpcUrl = 'http://' + chainData.rpc;
-          document.getElementById('balanceDisplay').innerText = Number(chainData.balance).toFixed(2);
+          currentLiveBalance = Number(chainData.balance); document.getElementById('balanceDisplay').innerText = currentLiveBalance.toFixed(2);
           document.getElementById('nonceDisplay').innerText = `${chainData.nonce} • Block #${chainData.height} (${chainData.rpc})`;
         } catch (e) {
           document.getElementById('balanceDisplay').innerText = "Offline";
@@ -479,6 +653,9 @@
   </script>
 </body>
 </html>
+
+
+
 
 
 
