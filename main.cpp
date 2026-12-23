@@ -312,10 +312,18 @@ void loadRpcConfigFromDisk() {
     std::ifstream in(RPC_CONFIG_FILE);
     if (!in) return;
     std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::string h = getJsonValue(content, "host");
-    std::string p = getJsonValue(content, "port");
-    if (!h.empty()) wallet.rpcHost = h;
-    if (!p.empty()) wallet.rpcPort = std::stoi(p);
+    size_t hPos = content.find("\"host\":\"");
+    if (hPos != std::string::npos) {
+        hPos += 8;
+        size_t hEnd = content.find('"', hPos);
+        if (hEnd != std::string::npos) wallet.rpcHost = content.substr(hPos, hEnd - hPos);
+    }
+    size_t pPos = content.find("\"port\":");
+    if (pPos != std::string::npos) {
+        pPos += 7;
+        size_t pEnd = content.find_first_of(",}", pPos);
+        if (pEnd != std::string::npos) wallet.rpcPort = std::stoi(content.substr(pPos, pEnd - pPos));
+    }
 }
 
 void persistCurrentVault() {
@@ -685,4 +693,5 @@ int main() {
     OQS_destroy();
     return 0;
 }
+
 
