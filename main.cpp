@@ -1,4 +1,6 @@
-﻿#define _WIN32_WINNT 0x0A00
+﻿#ifdef _WIN32
+#define _WIN32_WINNT 0x0A00
+#endif
 #include "httplib.h"
 #include <iostream>
 #include <vector>
@@ -766,6 +768,7 @@ int main() {
     OQS_destroy();
     return 0;
 }
+
 
 
 
