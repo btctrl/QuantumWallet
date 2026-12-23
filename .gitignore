@@ -1,0 +1,12 @@
+# Niemals persönliche Tresor- oder Schlüsseldateien hochladen!
+keystore.dat
+*.key
+*.dat
+
+# Kompilierte Programme und Objektdateien ignorieren
+*.exe
+*.o
+*.obj
+
+# VS Code lokale Einstellungen
+.vscode/
