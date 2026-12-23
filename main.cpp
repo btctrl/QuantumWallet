@@ -289,6 +289,8 @@ struct WalletState {
     std::string sessionPassword;
     size_t activeAccount = 0;
     std::vector<Account> accounts;
+    std::string rpcHost = "127.0.0.1";
+    int rpcPort = 19947;
 } wallet;
 
 const std::string KEYSTORE_FILE = "keystore.dat";
@@ -515,22 +517,43 @@ int main() {
         res.set_content("{\"ok\":true}", "application/json");
     });
 
-    svr.Post("/api/sign", [](const httplib::Request& req, httplib::Response& res) {
+        svr.Post("/api/sign", [](const httplib::Request& req, httplib::Response& res) {
         if (!wallet.isUnlocked) { res.status = 403; return; }
         Account& cur = wallet.accounts[wallet.activeAccount];
         std::string to = getJsonValue(req.body, "to");
         std::string amountStr = getJsonValue(req.body, "amount");
         double amount = amountStr.empty() ? 0.0 : std::stod(amountStr);
 
-        if (to.size() < 10 || amount <= 0 || amount > cur.balance) {
+        if (to.size() != 42 || to.substr(0, 2) != "QX" || amount <= 0) {
             res.status = 400;
-            res.set_content("{\"error\":\"Ungueltige Adresse oder zu wenig Guthaben.\"}", "application/json");
+            res.set_content("{\"error\":\"Invalid QX address or amount.\"}", "application/json");
+            return;
+        }
+
+        httplib::Client rpcClient(wallet.rpcHost, wallet.rpcPort);
+        rpcClient.set_connection_timeout(3);
+
+        auto balRes = rpcClient.Get("/rpc/balance?address=" + cur.address);
+        if (!balRes || balRes->status != 200) {
+            res.status = 503;
+            res.set_content("{\"error\":\"QuantumNode (" + escapeJson(wallet.rpcHost) + ") is offline!\"}", "application/json");
+            return;
+        }
+
+        std::string chainBalStr = getJsonValue(balRes->body, "balanceQXC");
+        std::string chainNonceStr = getJsonValue(balRes->body, "nonce");
+        double chainBal = chainBalStr.empty() ? 0.0 : std::stod(chainBalStr);
+        uint64_t chainNonce = chainNonceStr.empty() ? cur.nonce : std::stoull(chainNonceStr);
+
+        if (amount > chainBal) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Insufficient on-chain QXC balance.\"}", "application/json");
             return;
         }
 
         std::time_t now = std::time(nullptr);
         std::string rawTx = "FROM:" + cur.address + "|TO:" + to + "|AMT:" + amountStr +
-                            "|NONCE:" + std::to_string(cur.nonce) + "|TS:" + std::to_string(now);
+                            "|NONCE:" + std::to_string(chainNonce) + "|TS:" + std::to_string(now);
 
         OQS_SIG* sig = OQS_SIG_new(OQS_SIG_alg_ml_dsa_65);
         std::vector<uint8_t> signature(sig->length_signature);
@@ -540,15 +563,23 @@ int main() {
         OQS_SIG_free(sig);
 
         std::string sigHex = toHex(signature.data(), signature.size());
-        cur.balance -= amount;
-        cur.nonce++;
+        std::string pubHex = toHex(cur.publicKey.data(), cur.publicKey.size());
 
-        for (auto& other : wallet.accounts) {
-            if (other.address == to && other.address != cur.address) {
-                other.balance += amount;
-            }
+        std::string rpcPayload = "{\"senderPublicKey\":\"" + pubHex +
+                                 "\",\"raw\":\"" + escapeJson(rawTx) +
+                                 "\",\"signature\":\"" + sigHex +
+                                 "\",\"to\":\"" + escapeJson(to) +
+                                 "\",\"amount\":\"" + escapeJson(amountStr) + "\"}";
+
+        auto sendRes = rpcClient.Post("/rpc/send_tx", rpcPayload, "application/json");
+        if (!sendRes || sendRes->status != 200) {
+            std::string errMsg = sendRes ? getJsonValue(sendRes->body, "error") : "RPC broadcast failed";
+            res.status = 400;
+            res.set_content("{\"error\":\"" + escapeJson(errMsg) + "\"}", "application/json");
+            return;
         }
 
+        cur.nonce = chainNonce + 1;
         std::string txRecord = "{\"to\":\"" + escapeJson(to) + "\",\"amount\":\"" + escapeJson(amountStr) +
                                "\",\"sigPreview\":\"" + sigHex.substr(0, 28) + "...\",\"signature\":\"" + sigHex +
                                "\",\"sigBytes\":" + std::to_string(sigLen) + ",\"raw\":\"" + escapeJson(rawTx) + "\"}";
@@ -556,6 +587,8 @@ int main() {
 
         res.set_content("{\"ok\":true}", "application/json");
     });
+
+
 
     svr.Get("/api/export_tx", [](const httplib::Request& req, httplib::Response& res) {
         if (!wallet.isUnlocked) { res.status = 403; return; }
@@ -567,6 +600,52 @@ int main() {
                                  "\",\"txData\":" + cur.txHistoryJson[idx] + "}";
         res.set_content(fullPacket, "application/json");
     });
+
+        svr.Get("/api/chain_info", [](const httplib::Request&, httplib::Response& res) {
+        if (!wallet.isUnlocked || wallet.accounts.empty()) {
+            res.status = 403;
+            return;
+        }
+        const Account& cur = wallet.accounts[wallet.activeAccount];
+        httplib::Client rpcClient(wallet.rpcHost, wallet.rpcPort);
+        rpcClient.set_connection_timeout(2);
+
+        auto balRes = rpcClient.Get("/rpc/balance?address=" + cur.address);
+        auto nodeRes = rpcClient.Get("/rpc/status");
+
+        if (!balRes || balRes->status != 200 || !nodeRes || nodeRes->status != 200) {
+            res.status = 503;
+            res.set_content("{\"online\":false}", "application/json");
+            return;
+        }
+
+        std::string bal = getJsonValue(balRes->body, "balanceQXC");
+        std::string nonce = getJsonValue(balRes->body, "nonce");
+        std::string height = getJsonValue(nodeRes->body, "height");
+
+        res.set_content("{\"online\":true,\"rpc\":\"" + escapeJson(wallet.rpcHost) + ":" + std::to_string(wallet.rpcPort) +
+                        "\",\"balance\":" + (bal.empty() ? "0" : bal) +
+                        ",\"nonce\":" + (nonce.empty() ? "1" : nonce) +
+                        ",\"height\":" + (height.empty() ? "0" : height) + "}", "application/json");
+    });
+
+    svr.Get("/api/rpc_config", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content("{\"host\":\"" + escapeJson(wallet.rpcHost) + "\",\"port\":" + std::to_string(wallet.rpcPort) + "}", "application/json");
+    });
+
+    svr.Post("/api/rpc_config", [](const httplib::Request& req, httplib::Response& res) {
+        std::string host = getJsonValue(req.body, "host");
+        std::string portStr = getJsonValue(req.body, "port");
+        if (host.empty() || portStr.empty()) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Host and port are required.\"}", "application/json");
+            return;
+        }
+        wallet.rpcHost = host;
+        wallet.rpcPort = std::stoi(portStr);
+        res.set_content("{\"ok\":true}", "application/json");
+    });
+
 
     svr.Post("/api/lock", [](const httplib::Request&, httplib::Response& res) {
         for (auto& acc : wallet.accounts) {

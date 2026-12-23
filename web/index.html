@@ -52,8 +52,9 @@
   <div class="wallet-card">
     <div class="header">
       <div><span class="status-dot"></span><strong style="font-size:14px;">QUANTUM<span style="color:#818cf8;">VAULT</span></strong></div>
-      <div style="display:flex;align-items:center;gap:6px;">
+      <div style="display:flex;align-items:center;gap:4px;">
         <span class="badge">ML-DSA-65</span>
+        <button onclick="openRpcModal()" class="btn-icon" title="RPC Node Settings">⚙️</button>
         <button id="lockBtn" onclick="lockWallet()" class="btn-icon hidden" title="Lock Wallet">🔒</button>
       </div>
     </div>
@@ -174,6 +175,22 @@
       <p id="keyModalError" class="error-text hidden" style="margin-top:8px;"></p>
       <button onclick="document.getElementById('keyModal').classList.add('hidden')" class="btn-secondary">Close</button>
     </div>
+        <!-- MODAL: RPC SERVER SETTINGS -->
+    <div id="rpcModal" class="modal-overlay hidden">
+      <h1 style="margin-bottom:4px;">RPC Network Node</h1>
+      <p class="subtitle" style="margin-bottom:14px;">Connect to your local node or your remote Linux server (sphinx).</p>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="rpcHostInput" type="text" placeholder="Host / IP (e.g. 31.165.179.107)" style="font-family:monospace;">
+        <input id="rpcPortInput" type="number" value="19947" placeholder="Port" style="width:95px;text-align:center;font-family:monospace;">
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:12px;">
+        <button type="button" onclick="setRpcPreset('127.0.0.1', 19947)" class="btn-secondary" style="margin-top:0;">Localhost</button>
+        <button type="button" onclick="setRpcPreset('sphinx', 19947)" class="btn-secondary" style="margin-top:0;">sphinx:19947</button>
+      </div>
+      <button onclick="saveRpcConfig()" class="btn-primary">Save & Connect</button>
+      <button onclick="document.getElementById('rpcModal').classList.add('hidden')" class="btn-secondary">Close</button>
+    </div>
+
   </div>
   <script>
     let fullAddress = "";
@@ -214,11 +231,53 @@
 
         fullAddress = data.address;
         document.getElementById('shortAddr').innerText = fullAddress.slice(0, 8) + "..." + fullAddress.slice(-6);
-        document.getElementById('balanceDisplay').innerText = data.balance.toFixed(2);
-        document.getElementById('nonceDisplay').innerText = data.nonce;
         renderHistory(data.history);
+
+        try {
+          const chainRes = await fetch('/api/chain_info');
+          if (!chainRes.ok) throw new Error("Offline");
+          const chainData = await chainRes.json();
+          document.getElementById('balanceDisplay').innerText = Number(chainData.balance).toFixed(2);
+          document.getElementById('nonceDisplay').innerText = `${chainData.nonce} • Block #${chainData.height} (${chainData.rpc})`;
+        } catch (e) {
+          document.getElementById('balanceDisplay').innerText = "Offline";
+          document.getElementById('nonceDisplay').innerText = "Node disconnected";
+        }
       }
     }
+
+    async function openRpcModal() {
+      const res = await fetch('/api/rpc_config');
+      const cfg = await res.json();
+      document.getElementById('rpcHostInput').value = cfg.host;
+      document.getElementById('rpcPortInput').value = cfg.port;
+      document.getElementById('rpcModal').classList.remove('hidden');
+    }
+
+    function setRpcPreset(host, port) {
+      document.getElementById('rpcHostInput').value = host;
+      document.getElementById('rpcPortInput').value = port;
+    }
+
+    async function saveRpcConfig() {
+      const host = document.getElementById('rpcHostInput').value.trim();
+      const port = document.getElementById('rpcPortInput').value.trim();
+      const res = await fetch('/api/rpc_config', {
+        method: 'POST',
+        body: JSON.stringify({ host, port })
+      });
+      if (res.ok) {
+        document.getElementById('rpcModal').classList.add('hidden');
+        refreshStatus();
+      }
+    }
+
+    setInterval(() => {
+      if (!document.getElementById('dashboardView').classList.contains('hidden')) {
+        refreshStatus();
+      }
+    }, 5000);
+
 
     async function createWallet() {
       const p1 = document.getElementById('newPass').value;
