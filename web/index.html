@@ -129,14 +129,20 @@
       </div>
 
       <div class="send-card">
-        <div class="section-title">Sign Transaction</div>
-        <input id="sendTo" type="text" value="QX9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a" placeholder="Recipient Address (QX...)" style="font-family:monospace;font-size:12px;">
+        <div class="section-title">Send QXC</div>
+        <div style="font-size:10px;color:#a1a1aa;margin-bottom:3px;">From (Sender)</div>
+        <input id="sendFromDisplay" type="text" readonly style="font-family:monospace;font-size:11px;color:#a5b4fc;background:rgba(99,102,241,0.08);border-color:rgba(99,102,241,0.25);cursor:default;">
+        
+        <div style="font-size:10px;color:#a1a1aa;margin-bottom:3px;">To (Recipient)</div>
+        <input id="sendTo" type="text" placeholder="Recipient QX... address" style="font-family:monospace;font-size:12px;">
+        
         <div class="row">
           <input id="sendAmount" type="number" step="0.1" placeholder="Amount (QXC)">
-          <button onclick="signTransaction()" class="btn-send">Sign ✍️</button>
+          <button onclick="signTransaction()" class="btn-send">Sign & Send 🚀</button>
         </div>
         <p id="txMsg" class="hidden"></p>
       </div>
+
 
       <div class="history-box">
         <div class="section-title">Signed Transactions</div>
@@ -230,7 +236,8 @@
         ).join('');
 
         fullAddress = data.address;
-        document.getElementById('shortAddr').innerText = fullAddress.slice(0, 8) + "..." + fullAddress.slice(-6);
+        const activeAcc = data.accounts.find(a => a.index === data.activeIndex);
+        document.getElementById('sendFromDisplay').value = `${activeAcc.name}: ${fullAddress.slice(0, 12)}...${fullAddress.slice(-8)}`;
         renderHistory(data.history);
 
         try {
@@ -329,9 +336,11 @@
     }
 
     async function switchAccount(idx) {
+      document.getElementById('txMsg').classList.add('hidden');
       await fetch('/api/switch_account', { method: 'POST', body: JSON.stringify({ index: idx }) });
       refreshStatus();
     }
+
 
     function renderHistory(list) {
       const container = document.getElementById('txList');

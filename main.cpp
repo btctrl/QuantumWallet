@@ -300,6 +300,24 @@ bool keystoreExists() {
     return f.good();
 }
 
+const std::string RPC_CONFIG_FILE = "rpc_config.json";
+
+void saveRpcConfigToDisk() {
+    std::ofstream out(RPC_CONFIG_FILE, std::ios::trunc);
+    if (!out) return;
+    out << "{\"host\":\"" << escapeJson(wallet.rpcHost) << "\",\"port\":" << wallet.rpcPort << "}";
+}
+
+void loadRpcConfigFromDisk() {
+    std::ifstream in(RPC_CONFIG_FILE);
+    if (!in) return;
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string h = getJsonValue(content, "host");
+    std::string p = getJsonValue(content, "port");
+    if (!h.empty()) wallet.rpcHost = h;
+    if (!p.empty()) wallet.rpcPort = std::stoi(p);
+}
+
 void persistCurrentVault() {
     uint32_t hdCount = 0;
     std::vector<std::string> imported;
@@ -348,6 +366,8 @@ int main() {
     }
 
     OQS_init();
+    loadRpcConfigFromDisk();
+
     httplib::Server svr;
     svr.set_mount_point("/", "./web");
 
@@ -643,6 +663,7 @@ int main() {
         }
         wallet.rpcHost = host;
         wallet.rpcPort = std::stoi(portStr);
+        saveRpcConfigToDisk();
         res.set_content("{\"ok\":true}", "application/json");
     });
 
