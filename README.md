@@ -19,3 +19,8 @@ g++ -std=c++20 main.cpp -o QuantumWallet.exe -loqs -lcrypto -lws2_32
 .\QuantumWallet.exe
 ```
 The wallet server starts on `http://127.0.0.1:8080` and opens your default browser automatically. Use the gear icon (`⚙️`) in the top header to configure your RPC node IP and port.
+
+---
+
+## Related Ecosystem Repositories
+* **Blockchain Node & ASIC-Resistant Miner (QuantumNode):** [https://github.com/btctrl/QuantumNode](https://github.com/btctrl/QuantumNode) — C++20 P2P full node, BLAKE3 memory-hard miner, and embedded web block explorer.
